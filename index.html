@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>MP3 PLAYER</title>
+<link rel="manifest" href="./manifest.json">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#111;
+  --panel:#1b1b1b;
+  --line:#333;
+  --text:#f5f5f5;
+  --muted:#999;
+  --accent:#fff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input{font:inherit}
+body{min-height:100vh}
+.app{max-width:720px;margin:0 auto;padding:18px 14px 40px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}
+h1{font-size:20px;letter-spacing:.14em;margin:0}
+.smallbtn{
+  border:1px solid var(--line);background:var(--panel);color:var(--text);
+  border-radius:10px;padding:9px 12px;min-height:44px
+}
+.now{
+  border:1px solid var(--line);background:var(--panel);border-radius:14px;
+  padding:18px 14px;margin-bottom:14px
+}
+.label{font-size:12px;color:var(--muted);margin-bottom:8px}
+.title{font-size:20px;font-weight:700;line-height:1.35;word-break:break-word;min-height:54px}
+.folder{font-size:12px;color:var(--muted);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.time-row{display:flex;align-items:center;gap:10px;margin-top:15px}
+.time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);width:46px}
+.time.right{text-align:right}
+#seek{width:100%;accent-color:#fff}
+.controls{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:10px;margin:14px 0}
+.ctrl{
+  min-height:58px;border:1px solid var(--line);background:var(--panel);color:var(--text);
+  border-radius:14px;font-size:24px
+}
+.ctrl.main{font-size:28px;background:#f3f3f3;color:#111}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.option{
+  min-height:48px;border:1px solid var(--line);background:var(--panel);color:var(--text);
+  border-radius:12px
+}
+.option.active{background:#f3f3f3;color:#111}
+.folder-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.folderbtn{
+  min-height:50px;border:0;background:#f3f3f3;color:#111;border-radius:12px;font-weight:700
+}
+.folderbtn.secondary{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.status{font-size:12px;color:var(--muted);min-height:20px;margin:8px 2px}
+.list-head{display:flex;justify-content:space-between;align-items:center;margin:18px 2px 8px}
+.list-head strong{font-size:14px}
+#count{font-size:12px;color:var(--muted)}
+.playlist{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.track{
+  display:grid;grid-template-columns:38px 1fr auto;gap:8px;align-items:center;
+  border-bottom:1px solid var(--line);padding:8px 2px;min-height:50px
+}
+.track button{
+  width:100%;text-align:left;border:0;background:transparent;color:var(--text);
+  padding:8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.track .num{font-size:12px;color:var(--muted);text-align:right}
+.track .playing{font-size:11px;color:#fff}
+.track.current{background:#191919}
+.empty{color:var(--muted);padding:24px 4px;text-align:center}
+input[type=file]{display:none}
+@media(max-width:420px){
+  .app{padding-left:12px;padding-right:12px}
+  .title{font-size:18px}
+  .folder-actions{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="top">
+    <h1>MP3 PLAYER</h1>
+    <button id="installBtn" class="smallbtn" hidden>インストール</button>
+  </div>
+
+  <section class="now">
+    <div class="label">NOW PLAYING</div>
+    <div id="nowTitle" class="title">曲が選択されていません</div>
+    <div id="folderName" class="folder">フォルダ未選択</div>
+    <div class="time-row">
+      <span id="currentTime" class="time">0:00</span>
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="再生位置">
+      <span id="duration" class="time right">0:00</span>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button id="prevBtn" class="ctrl" aria-label="前の曲">⏮</button>
+    <button id="playBtn" class="ctrl main" aria-label="再生">▶</button>
+    <button id="nextBtn" class="ctrl" aria-label="次の曲">⏭</button>
+  </div>
+
+  <div class="options">
+    <button id="shuffleBtn" class="option">🔀 シャッフル OFF</button>
+    <button id="repeatBtn" class="option">↻ リピート OFF</button>
+  </div>
+
+  <div class="folder-actions">
+    <button id="folderBtn" class="folderbtn">音楽フォルダを選択</button>
+    <button id="restoreBtn" class="folderbtn secondary" hidden>前回のフォルダを開く</button>
+  </div>
+  <input id="folderInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" webkitdirectory multiple>
+
+  <div id="status" class="status">フォルダ内の音楽ファイルだけを再生します。</div>
+
+  <div class="list-head">
+    <strong>曲一覧</strong>
+    <span id="count">0曲</span>
+  </div>
+  <ol id="playlist" class="playlist">
+    <li class="empty">フォルダを選択してください</li>
+  </ol>
+
+  <audio id="audio" preload="auto"></audio>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const audio = document.getElementById("audio");
+  const nowTitle = document.getElementById("nowTitle");
+  const folderName = document.getElementById("folderName");
+  const currentTimeEl = document.getElementById("currentTime");
+  const durationEl = document.getElementById("duration");
+  const seek = document.getElementById("seek");
+  const playBtn = document.getElementById("playBtn");
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const shuffleBtn = document.getElementById("shuffleBtn");
+  const repeatBtn = document.getElementById("repeatBtn");
+  const folderBtn = document.getElementById("folderBtn");
+  const restoreBtn = document.getElementById("restoreBtn");
+  const folderInput = document.getElementById("folderInput");
+  const status = document.getElementById("status");
+  const playlistEl = document.getElementById("playlist");
+  const countEl = document.getElementById("count");
+  const installBtn = document.getElementById("installBtn");
+
+  const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|wav|flac|opus)$/i;
+  let tracks = [];
+  let currentIndex = -1;
+  let shuffle = false;
+  let repeat = false;
+  let objectUrl = null;
+  let deferredInstallPrompt = null;
+  let directoryHandle = null;
+
+  const supportsDirPicker = "showDirectoryPicker" in window;
+
+  function cleanName(name) {
+    return name.replace(/\.[^.]+$/, "");
+  }
+
+  function fmt(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return "0:00";
+    sec = Math.floor(sec);
+    const m = Math.floor(sec / 60);
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function setStatus(msg) {
+    status.textContent = msg;
+  }
+
+  function updateButtons() {
+    playBtn.textContent = audio.paused ? "▶" : "⏸";
+    playBtn.setAttribute("aria-label", audio.paused ? "再生" : "一時停止");
+    shuffleBtn.classList.toggle("active", shuffle);
+    shuffleBtn.textContent = `🔀 シャッフル ${shuffle ? "ON" : "OFF"}`;
+    repeatBtn.classList.toggle("active", repeat);
+    repeatBtn.textContent = `↻ リピート ${repeat ? "ON" : "OFF"}`;
+  }
+
+  function renderList() {
+    playlistEl.innerHTML = "";
+    countEl.textContent = `${tracks.length}曲`;
+
+    if (!tracks.length) {
+      playlistEl.innerHTML = '<li class="empty">音楽ファイルが見つかりません</li>';
+      return;
+    }
+
+    tracks.forEach((track, i) => {
+      const li = document.createElement("li");
+      li.className = "track" + (i === currentIndex ? " current" : "");
+
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = String(i + 1).padStart(2, "0");
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = cleanName(track.name);
+      btn.title = track.name;
+      btn.addEventListener("click", () => loadTrack(i, true));
+
+      const playing = document.createElement("span");
+      playing.className = "playing";
+      playing.textContent = i === currentIndex && !audio.paused ? "再生中" : "";
+
+      li.append(num, btn, playing);
+      playlistEl.appendChild(li);
+    });
+  }
+
+  function updateMediaSession() {
+    if (!("mediaSession" in navigator) || currentIndex < 0) return;
+    const title = cleanName(tracks[currentIndex].name);
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title,
+      artist: "Local MP3",
+      album: folderName.textContent || ""
+    });
+    try {
+      navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+    } catch (_) {}
+  }
+
+  function updatePositionState() {
+    if (!("mediaSession" in navigator)) return;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: audio.duration,
+        playbackRate: audio.playbackRate,
+        position: Math.min(audio.currentTime, audio.duration)
+      });
+    } catch (_) {}
+  }
+
+  async function getTrackFile(track) {
+    if (track.file) return track.file;
+    if (track.handle) return await track.handle.getFile();
+    throw new Error("ファイルを読み込めません");
+  }
+
+  async function loadTrack(index, autoplay = true) {
+    if (!tracks.length) return;
+    index = ((index % tracks.length) + tracks.length) % tracks.length;
+    currentIndex = index;
+
+    try {
+      const file = await getTrackFile(tracks[index]);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      audio.src = objectUrl;
+      nowTitle.textContent = cleanName(tracks[index].name);
+      currentTimeEl.textContent = "0:00";
+      durationEl.textContent = "0:00";
+      seek.value = "0";
+      renderList();
+      updateMediaSession();
+
+      if (autoplay) {
+        await audio.play();
+      }
+    } catch (err) {
+      console.error(err);
+      setStatus("この曲を再生できませんでした。次の曲へ進みます。");
+      if (tracks.length > 1) setTimeout(() => nextTrack(true), 150);
+    }
+  }
+
+  function randomNextIndex() {
+    if (tracks.length <= 1) return 0;
+    let n;
+    do {
+      n = Math.floor(Math.random() * tracks.length);
+    } while (n === currentIndex);
+    return n;
+  }
+
+  function nextTrack(fromEnded = false) {
+    if (!tracks.length) return;
+
+    if (fromEnded && repeat) {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+      return;
+    }
+
+    const next = shuffle ? randomNextIndex() : (currentIndex + 1) % tracks.length;
+    loadTrack(next, true);
+  }
+
+  function prevTrack() {
+    if (!tracks.length) return;
+    if (audio.currentTime > 4) {
+      audio.currentTime = 0;
+      return;
+    }
+    const prev = shuffle ? randomNextIndex() : (currentIndex - 1 + tracks.length) % tracks.length;
+    loadTrack(prev, true);
+  }
+
+  async function playPause() {
+    if (!tracks.length) {
+      setStatus("先に音楽フォルダを選択してください。");
+      return;
+    }
+    if (currentIndex < 0) {
+      await loadTrack(0, true);
+      return;
+    }
+    if (audio.paused) {
+      await audio.play().catch(err => {
+        console.error(err);
+        setStatus("再生できませんでした。もう一度再生ボタンを押してください。");
+      });
+    } else {
+      audio.pause();
+    }
+  }
+
+  function sortTracks(items) {
+    return items.sort((a, b) =>
+      a.name.localeCompare(b.name, "ja", { numeric: true, sensitivity: "base" })
+    );
+  }
+
+  async function loadFromDirectoryHandle(handle) {
+    const found = [];
+    for await (const entry of handle.values()) {
+      if (entry.kind !== "file") continue;
+      if (!AUDIO_EXT.test(entry.name)) continue;
+      found.push({ name: entry.name, handle: entry, file: null });
+    }
+    tracks = sortTracks(found);
+    currentIndex = -1;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    nowTitle.textContent = tracks.length ? "再生する曲を選択してください" : "音楽ファイルなし";
+    folderName.textContent = handle.name;
+    setStatus(`${handle.name} から ${tracks.length}曲を読み込みました。`);
+    renderList();
+  }
+
+  async function chooseFolderModern() {
+    try {
+      const handle = await window.showDirectoryPicker({ mode: "read" });
+      directoryHandle = handle;
+      await saveHandle(handle);
+      await loadFromDirectoryHandle(handle);
+      restoreBtn.hidden = false;
+    } catch (err) {
+      if (err && err.name !== "AbortError") {
+        console.error(err);
+        setStatus("フォルダ選択を開けなかったため、標準のファイル選択に切り替えます。");
+        folderInput.click();
+      }
+    }
+  }
+
+  function chooseFolderFallback() {
+    folderInput.value = "";
+    folderInput.click();
+  }
+
+  folderBtn.addEventListener("click", () => {
+    if (supportsDirPicker) chooseFolderModern();
+    else chooseFolderFallback();
+  });
+
+  folderInput.addEventListener("change", () => {
+    const files = Array.from(folderInput.files || []).filter(f =>
+      (f.type && f.type.startsWith("audio/")) || AUDIO_EXT.test(f.name)
+    );
+
+    tracks = sortTracks(files.map(file => ({
+      name: file.name,
+      file,
+      handle: null
+    })));
+
+    currentIndex = -1;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+
+    const first = files[0];
+    const rel = first?.webkitRelativePath || "";
+    const folder = rel.includes("/") ? rel.split("/")[0] : "選択したフォルダ";
+    folderName.textContent = folder;
+    nowTitle.textContent = tracks.length ? "再生する曲を選択してください" : "音楽ファイルなし";
+    setStatus(`${folder} から ${tracks.length}曲を読み込みました。`);
+    renderList();
+  });
+
+  playBtn.addEventListener("click", playPause);
+  nextBtn.addEventListener("click", () => nextTrack(false));
+  prevBtn.addEventListener("click", prevTrack);
+
+  shuffleBtn.addEventListener("click", () => {
+    shuffle = !shuffle;
+    localStorage.setItem("mp3_shuffle", shuffle ? "1" : "0");
+    updateButtons();
+  });
+
+  repeatBtn.addEventListener("click", () => {
+    repeat = !repeat;
+    localStorage.setItem("mp3_repeat", repeat ? "1" : "0");
+    updateButtons();
+  });
+
+  seek.addEventListener("input", () => {
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+  });
+
+  audio.addEventListener("play", () => {
+    updateButtons();
+    renderList();
+    updateMediaSession();
+  });
+
+  audio.addEventListener("pause", () => {
+    updateButtons();
+    renderList();
+    updateMediaSession();
+  });
+
+  audio.addEventListener("ended", () => nextTrack(true));
+
+  audio.addEventListener("timeupdate", () => {
+    currentTimeEl.textContent = fmt(audio.currentTime);
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      seek.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+    }
+    updatePositionState();
+  });
+
+  audio.addEventListener("durationchange", () => {
+    durationEl.textContent = fmt(audio.duration);
+    updatePositionState();
+  });
+
+  audio.addEventListener("error", () => {
+    if (!audio.src) return;
+    setStatus("再生エラーが発生しました。次の曲へ進みます。");
+  });
+
+  if ("mediaSession" in navigator) {
+    const handlers = {
+      play: () => audio.play().catch(() => {}),
+      pause: () => audio.pause(),
+      previoustrack: () => prevTrack(),
+      nexttrack: () => nextTrack(false),
+      seekbackward: details => {
+        audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10));
+      },
+      seekforward: details => {
+        audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + (details.seekOffset || 10));
+      },
+      seekto: details => {
+        if (details.fastSeek && "fastSeek" in audio) audio.fastSeek(details.seekTime);
+        else audio.currentTime = details.seekTime;
+      }
+    };
+
+    Object.entries(handlers).forEach(([action, handler]) => {
+      try { navigator.mediaSession.setActionHandler(action, handler); } catch (_) {}
+    });
+  }
+
+  // IndexedDB: 対応ブラウザでは前回選択したDirectoryHandleを保持
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("mp3-player-db", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("handles");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveHandle(handle) {
+    try {
+      const db = await openDB();
+      const tx = db.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(handle, "musicFolder");
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (err) {
+      console.warn("フォルダ記憶に失敗:", err);
+    }
+  }
+
+  async function getSavedHandle() {
+    try {
+      const db = await openDB();
+      const tx = db.transaction("handles", "readonly");
+      const req = tx.objectStore("handles").get("musicFolder");
+      const result = await new Promise((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function restoreFolder() {
+    const handle = await getSavedHandle();
+    if (!handle) {
+      setStatus("保存されたフォルダ情報がありません。");
+      restoreBtn.hidden = true;
+      return;
+    }
+
+    try {
+      let permission = await handle.queryPermission({ mode: "read" });
+      if (permission !== "granted") {
+        permission = await handle.requestPermission({ mode: "read" });
+      }
+      if (permission !== "granted") {
+        setStatus("フォルダへのアクセスが許可されませんでした。");
+        return;
+      }
+      directoryHandle = handle;
+      await loadFromDirectoryHandle(handle);
+    } catch (err) {
+      console.error(err);
+      setStatus("前回のフォルダを開けませんでした。もう一度フォルダを選択してください。");
+    }
+  }
+
+  restoreBtn.addEventListener("click", restoreFolder);
+
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.hidden = false;
+  });
+
+  installBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installBtn.hidden = true;
+    setStatus("アプリをインストールしました。");
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(console.error);
+    });
+  }
+
+  shuffle = localStorage.getItem("mp3_shuffle") === "1";
+  repeat = localStorage.getItem("mp3_repeat") === "1";
+  updateButtons();
+
+  if (supportsDirPicker) {
+    getSavedHandle().then(handle => {
+      if (handle) restoreBtn.hidden = false;
+    });
+  }
+})();
+</script>
+</body>
+</html>
